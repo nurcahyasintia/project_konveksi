@@ -1,7 +1,21 @@
 <?php
+session_start();
 require_once '../config/database.php';
-$items = $pdo->query("SELECT * FROM inventory_items ORDER BY nama ASC")->fetchAll(PDO::FETCH_ASSOC);
-if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($v ?? ""), ENT_QUOTES, "UTF-8"); } }
+
+// ==========================================
+// VARIABEL SIDEBAR UNIVERSAL
+// ==========================================
+$base_path   = '../';
+$active_page = 'gudang';
+// ==========================================
+
+// FIX: pakai MySQLi ($conn), bukan PDO ($pdo)
+$result = $conn->query("SELECT * FROM inventory_items ORDER BY nama ASC");
+$items  = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+
+if (!function_exists('e')) {
+    function e($v) { return htmlspecialchars((string)($v ?? ""), ENT_QUOTES, "UTF-8"); }
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -70,7 +84,7 @@ if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($
 </head>
 <body>
 <div class="app">
-    <?php $base_path = '../'; $active_page = 'gudang'; include '../includes/sidebar.php'; ?>
+    <?php include '../includes/sidebar.php'; ?>
     <main class="main">
         <header class="topbar">
             <div class="page-heading">

@@ -1,7 +1,21 @@
 <?php
+session_start();
 require_once '../config/database.php';
-$items = $pdo->query("SELECT * FROM inventory_items ORDER BY nama ASC")->fetchAll(PDO::FETCH_ASSOC);
-if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($v ?? ""), ENT_QUOTES, "UTF-8"); } }
+
+// ==========================================
+// VARIABEL SIDEBAR UNIVERSAL
+// ==========================================
+$base_path   = '../';
+$active_page = 'gudang';
+// ==========================================
+
+// Ambil data barang secara DINAMIS dari database (Bukan dummy)
+$result = $conn->query("SELECT id, nama, satuan, stok FROM inventory_items ORDER BY nama ASC");
+$items  = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+
+if (!function_exists('e')) {
+    function e($v) { return htmlspecialchars((string)($v ?? ""), ENT_QUOTES, "UTF-8"); }
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -25,7 +39,6 @@ if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($
         body { font-family: 'Inter', system-ui, sans-serif; background: var(--main-bg); color: var(--gray-800); line-height: 1.6; }
         a { text-decoration: none; color: inherit; }
         .app { display: flex; min-height: 100vh; }
-        
         .sidebar { width: 250px; min-width: 250px; background: var(--sidebar-bg); color: var(--white); display: flex; flex-direction: column; padding: 25px 16px 18px; }
         .logo { display: flex; align-items: center; gap: 10px; padding: 0 12px; margin-bottom: 38px; font-size: 23px; font-weight: 800; color: var(--white); }
         .logo i { color: var(--primary-blue); font-size: 25px; }
@@ -42,13 +55,11 @@ if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($
         .user-role { font-size: 11px; color: var(--gray-400); margin-top: 3px; }
         .logout-btn { margin-left: auto; color: var(--gray-400); font-size: 16px; }
         .logout-btn:hover { color: var(--white); }
-
         .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
         .topbar { background: var(--white); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--gray-200); position: sticky; top: 0; z-index: 50; }
         .page-heading h1 { font-size: 20px; font-weight: 800; color: var(--gray-900); margin: 0; }
         .breadcrumb { font-size: 12.5px; color: var(--gray-500); margin-top: 2px; }
         .page-content { padding: 28px 32px; flex: 1; }
-
         .card { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--gray-200); max-width: 800px; }
         .card-header { padding: 18px 22px; border-bottom: 1px solid var(--gray-200); font-weight: 700; font-size: 15px; color: var(--gray-900); }
         .card-body { padding: 24px; }
@@ -70,7 +81,7 @@ if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($
 </head>
 <body>
 <div class="app">
-    <?php $base_path = '../'; $active_page = 'gudang'; include '../includes/sidebar.php'; ?>
+    <?php include '../includes/sidebar.php'; ?>
     <main class="main">
         <header class="topbar">
             <div class="page-heading">
@@ -81,6 +92,7 @@ if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($
         <section class="page-content">
             <?php if (isset($_GET['msg'])): ?><div class="alert alert-success"><?= e($_GET['msg']) ?></div><?php endif; ?>
             <?php if (isset($_GET['err'])): ?><div class="alert alert-error"><?= e($_GET['err']) ?></div><?php endif; ?>
+            
             <div class="card">
                 <div class="card-header">Form Penerimaan Barang</div>
                 <div class="card-body">
@@ -94,9 +106,15 @@ if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($
                                 <label>Barang</label>
                                 <select name="item_id" class="form-control" required>
                                     <option value="">-- Pilih Barang --</option>
-                                    <?php foreach ($items as $item): ?>
-                                        <option value="<?= $item['id'] ?>"><?= e($item['nama']) ?> (<?= e($item['satuan']) ?>)</option>
-                                    <?php endforeach; ?>
+                                    <?php if (!empty($items)): ?>
+                                        <?php foreach ($items as $item): ?>
+                                            <option value="<?= $item['id'] ?>">
+                                                <?= e($item['nama']) ?> (Stok Saat Ini: <?= $item['stok'] ?> <?= e($item['satuan']) ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    <?php else: ?>
+                                        <option value="" disabled>Belum ada data barang. Silakan tambah barang terlebih dahulu.</option>
+                                    <?php endif; ?>
                                 </select>
                             </div>
                             <div class="form-group">

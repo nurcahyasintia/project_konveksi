@@ -58,7 +58,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         if ($email_ada) {
             $error = "Email sudah digunakan oleh user lain.";
         } else {
-            if ($password_baru !== "") {
             // Siapkan query update
             if ($password_baru !== "") {
                 // Jika password diisi, hash dan update termasuk password
@@ -92,12 +91,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 header("Location: index.php?pesan=berhasil_edit");
                 exit;
             } else {
-                $error = "Gagal menyimpan perubahan.";
+                // Jangan menimpa pesan error yang sudah ada (mis. "Password minimal 6 karakter")
+                if ($error === "") {
+                    $error = "Gagal menyimpan perubahan.";
+                }
                 if (isset($stmt)) $stmt->close();
             }
         }
     }
-    
+
     // Update variabel user dengan input terbaru agar form tidak reset
     $user["nama"] = $nama;
     $user["email"] = $email;
@@ -105,7 +107,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $user["status"] = $status;
 }
 
-function e($val) { return htmlspecialchars((string)($val ?? ""), ENT_QUOTES, "UTF-8"); }
+if (!function_exists('e')) {
+    function e($val) { return htmlspecialchars((string)($val ?? ""), ENT_QUOTES, "UTF-8"); }
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">

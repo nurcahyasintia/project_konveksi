@@ -3,6 +3,7 @@ session_start();
 require_once "../config/database.php";
 require_once "../auth/role_check.php";
 
+// Audit log hanya boleh dilihat oleh Admin dan Owner
 requireRole(['Admin', 'Owner']);
 
 // ==========================================
@@ -12,8 +13,10 @@ $base_path   = '../';
 $active_page = 'audit_log'; 
 // ==========================================
 
-// Audit log biasanya hanya boleh dilihat oleh Admin dan Owner
-requireRole(['Admin', 'Owner']);
+// FIX: definisikan fungsi e() (dibungkus function_exists agar anti bentrok)
+if (!function_exists('e')) {
+    function e($val) { return htmlspecialchars((string)($val ?? ""), ENT_QUOTES, "UTF-8"); }
+}
 
 // Ambil data log dari database, diurutkan dari yang terbaru
 $query = "SELECT activity_logs.id, activity_logs.aktivitas, activity_logs.referensi, activity_logs.waktu, users.nama 

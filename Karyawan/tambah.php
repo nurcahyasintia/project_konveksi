@@ -15,10 +15,15 @@ $base_path   = '../';
 $active_page = 'karyawan';
 // ==========================================
 
-// Ambil daftar divisi untuk dropdown (opsional, bisa di-hardcode atau dari DB)
-// Di sini kita pakai hardcoded sesuai desain sebelumnya untuk kemudahan
+// Fungsi e() HANYA sekali, dengan pengaman agar tidak bentrok
+if (!function_exists('e')) {
+    function e($value) {
+        return htmlspecialchars((string)($value ?? ""), ENT_QUOTES, "UTF-8");
+    }
+}
 
 $pesan_error = "";
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $kode          = trim($_POST["kode"] ?? "");
     $nama          = trim($_POST["nama"] ?? "");
@@ -27,69 +32,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $tanggal_masuk = trim($_POST["tanggal_masuk"] ?? "");
     $status        = trim($_POST["status"] ?? "aktif");
 
-    if ($kode && $nama && $jabatan && $divisi && $tanggal_masuk) {
-        
-        // SOLUSI KODE: Karena database mewajibkan user_id, kita isi dengan ID user yang sedang login.
-        // Jika session user_id tidak ada, kita pakai ID 1 (Owner/Admin pertama) sebagai fallback agar tidak error Foreign Key.
-        $user_id = (int)($_SESSION['user_id'] ?? 1); 
-
-        // Query INSERT sekarang menyertakan user_id
-        $stmt = $conn->prepare("INSERT INTO employees (user_id, kode, nama, jabatan, divisi, tanggal_masuk, status) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        
-        // Perhatikan tipe data: 'i' untuk integer (user_id), 's' untuk string sisanya
-        $stmt->bind_param("issssss", $user_id, $kode, $nama, $jabatan, $divisi, $tanggal_masuk, $status);
-        
-        if ($stmt->execute()) {
-            $stmt->close();
-            header("Location: index.php?pesan=berhasil_tambah");
-            exit;
-        } else {
-            $pesan_error = "Gagal menyimpan data: " . $conn->error;
-            $stmt->close();
-        }
+    if ($kode === "" || $nama === "" || $jabatan === "" || $divisi === "" || $tanggal_masuk === "") {
+        $pesan_error = "Semua kolom wajib diisi.";
+    } elseif (!in_array($status, ["aktif", "nonaktif"], true)) {
+        // Sesuai enum DB: hanya 'aktif' / 'nonaktif' (huruf kecil)
+        $pesan_error = "Status karyawan tidak valid.";
     } else {
-        $pesan_error = "Mohon lengkapi semua data yang wajib diisi.";
-    }
-}
-
-function e($value) {
-    return htmlspecialchars((string)($value ?? ""), ENT_QUOTES, "UTF-8");
-}
-function e($value) {
-    return htmlspecialchars((string)($value ?? ""), ENT_QUOTES, "UTF-8");
-}
-
-$errors = [];
-$kode = "";
-$nama = "";
-$jabatan = "";
-$divisi = "";
-$tanggalMasuk = date("Y-m-d");
-$status = "Aktif";
-
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    $kode = trim($_POST["kode"] ?? "");
-    $nama = trim($_POST["nama"] ?? "");
-    $jabatan = trim($_POST["jabatan"] ?? "");
-    $divisi = trim($_POST["divisi"] ?? "");
-    $tanggalMasuk = trim($_POST["tanggal_masuk"] ?? "");
-    $status = trim($_POST["status"] ?? "Aktif");
-
-    if ($kode === "" || $nama === "" || $jabatan === "" || $divisi === "" || $tanggalMasuk === "") {
-        $errors[] = "Semua kolom wajib diisi.";
-    }
-
-    if (!in_array($status, ["Aktif", "Cuti", "Nonaktif"], true)) {
-        $errors[] = "Status karyawan tidak valid.";
-    }
-
-    $date = DateTime::createFromFormat("!Y-m-d", $tanggalMasuk);
-    if (!$date || $date->format("Y-m-d") !== $tanggalMasuk) {
-        $errors[] = "Tanggal masuk tidak valid.";
-    }
-
-    if (!$errors) {
-        // Pastikan kode karyawan belum digunakan.
+        // Cek duplikat kode karyawan
         $cek = $conn->prepare("SELECT id FROM employees WHERE kode = ? LIMIT 1");
         $cek->bind_param("s", $kode);
         $cek->execute();
@@ -97,24 +46,23 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $cek->close();
 
         if ($sudahAda) {
-            $errors[] = "Kode karyawan sudah digunakan. Gunakan kode yang berbeda.";
+            $pesan_error = "Kode karyawan sudah digunakan. Gunakan kode yang berbeda.";
         } else {
-            $stmt = $conn->prepare(
-                "INSERT INTO employees (kode, nama, jabatan, divisi, tanggal_masuk, status)
-                 VALUES (?, ?, ?, ?, ?, ?)"
-            );
+            // user_id wajib diisi (NOT NULL di DB) -> pakai ID user yang login
+            $user_id = (int)($_SESSION["user_id"] ?? 1);
 
-            $stmt->bind_param(
-                "ssssss",
-                $kode, $nama, $jabatan, $divisi, $tanggalMasuk, $status
+            $stmt = $conn->prepare(
+                "INSERT INTO employees (user_id, kode, nama, jabatan, divisi, tanggal_masuk, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)"
             );
+            $stmt->bind_param("issssss", $user_id, $kode, $nama, $jabatan, $divisi, $tanggal_masuk, $status);
 
             if ($stmt->execute()) {
                 $employeeId = $conn->insert_id;
                 $stmt->close();
 
-                // Catat aktivitas jika tabel activity_logs tersedia.
-                $userId = (int) $_SESSION["user_id"];
+                // Catat aktivitas ke activity_logs
+                $userId    = (int) $_SESSION["user_id"];
                 $aktivitas = "Menambahkan data karyawan";
                 $referensi = "Employee ID: " . $employeeId;
 
@@ -122,7 +70,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     "INSERT INTO activity_logs (user_id, aktivitas, referensi, waktu)
                      VALUES (?, ?, ?, NOW())"
                 );
-
                 if ($log) {
                     $log->bind_param("iss", $userId, $aktivitas, $referensi);
                     $log->execute();
@@ -132,7 +79,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 header("Location: index.php?pesan=berhasil_tambah");
                 exit;
             } else {
-                $errors[] = "Gagal menyimpan data. Pastikan kolom database sesuai dengan form ini.";
+                $pesan_error = "Gagal menyimpan data: " . $conn->error;
                 $stmt->close();
             }
         }
