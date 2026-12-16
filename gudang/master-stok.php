@@ -1,6 +1,10 @@
 <?php
 require_once '../config/database.php';
-$items = $pdo->query("SELECT * FROM inventory_items ORDER BY kode ASC")->fetchAll(PDO::FETCH_ASSOC);
+// [PERBAIKAN] Ganti $pdo (PDO) menjadi $conn (mysqli) sesuai config/database.php
+$res   = $conn->query("SELECT * FROM inventory_items ORDER BY kode ASC");
+$items = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+// =====================================
+
 if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($v ?? ""), ENT_QUOTES, "UTF-8"); } }
 function getStatusStok($stok, $min) {
     if ($stok <= $min * 0.5) return ['Kritis', 'danger'];

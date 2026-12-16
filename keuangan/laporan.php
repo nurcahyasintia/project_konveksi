@@ -30,14 +30,28 @@ function aggSatu($conn, $sql, $default = 0) {
     return $default;
 }
 
+// [PERBAIKAN 1] Ganti strftime() yang deprecated dengan helper nama bulan ID
+function namaBulanID($input) {
+    $bulan = [
+        1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    $ts = is_string($input) ? strtotime($input) : $input;
+    if (!$ts) return '';
+    return $bulan[(int)date('n', $ts)] . ' ' . date('Y', $ts);
+}
+
 // ---- Tentukan Periode (Default: Bulan Ini, format YYYY-MM) ----
 $periode = $_GET['periode'] ?? date('Y-m');
+// [PERBAIKAN 2] Validasi format periode agar aman dari SQL injection
+if (!preg_match('/^\d{4}-\d{2}$/', $periode)) {
+    $periode = date('Y-m');
+}
 $start_date = $periode . '-01';
 $end_date = date('Y-m-t', strtotime($start_date)); // Hari terakhir bulan tersebut
 
-$bulanTahun = date('F Y', strtotime($start_date));
-setlocale(LC_TIME, 'id_ID');
-$bulanTahunID = strftime('%B %Y', strtotime($start_date)) ?: $bulanTahun;
+// [PERBAIKAN 1] Ganti setlocale + strftime dengan namaBulanID()
+$bulanTahunID = namaBulanID($start_date);
 
 // ==========================================
 // 1. QUERY LAPORAN LABA / RUGI (NYATA)
@@ -52,8 +66,9 @@ $laba_bersih = $pendapatan - $pengeluaran;
 $stat_order     = (int)aggSatu($conn, "SELECT COUNT(*) FROM orders WHERE MONTH(tanggal) = MONTH('$start_date') AND YEAR(tanggal) = YEAR('$start_date')");
 $stat_produksi  = (int)aggSatu($conn, "SELECT COUNT(*) FROM production_jobs WHERE status != 'selesai'");
 $stat_stok      = (int)aggSatu($conn, "SELECT COUNT(*) FROM inventory_items");
-$stat_karyawan  = (int)aggSatu($conn, "SELECT COUNT(*) FROM employees WHERE status = 'aktif'");
-$stat_hadir     = (int)aggSatu($conn, "SELECT COUNT(*) FROM attendance WHERE MONTH(tanggal) = MONTH('$start_date') AND YEAR(tanggal) = YEAR('$start_date') AND status = 'hadir'");
+// [PERBAIKAN 3] Gunakan LOWER() agar cocok dengan casing data di modul Anggota 1
+$stat_karyawan  = (int)aggSatu($conn, "SELECT COUNT(*) FROM employees WHERE LOWER(status) = 'aktif'");
+$stat_hadir     = (int)aggSatu($conn, "SELECT COUNT(*) FROM attendance WHERE MONTH(tanggal) = MONTH('$start_date') AND YEAR(tanggal) = YEAR('$start_date') AND LOWER(status) = 'hadir'");
 
 // ==========================================
 // 3. FITUR EXPORT CSV NYATA (Menggantikan JS Palsu)
@@ -175,9 +190,10 @@ tbody tr { transition: background .15s; } tbody tr:hover { background: var(--gra
                     <?php 
                     for ($i = 0; $i < 6; $i++) {
                         $d = date('Y-m', strtotime("-$i months"));
-                        $label = strftime('%B %Y', strtotime($d . '-01')) ?: date('F Y', strtotime($d . '-01'));
+                        // [PERBAIKAN 1] Ganti strftime dengan namaBulanID
+                        $label = namaBulanID($d . '-01');
                         $selected = ($d === $periode) ? 'selected' : '';
-                        echo "<option value=\"$d\" $selected>" . ucfirst($label) . "</option>";
+                        echo "<option value=\"$d\" $selected>" . $label . "</option>";
                     }
                     ?>
                 </select>
@@ -202,7 +218,7 @@ tbody tr { transition: background .15s; } tbody tr:hover { background: var(--gra
             <!-- LAPORAN LABA RUGI (DATA NYATA) -->
             <div class="card" id="laporanLabaRugi">
                 <div class="card-header">
-                    <h3>📊 Laporan Laba / Rugi Sederhana — <?= ucfirst($bulanTahunID) ?></h3>
+                    <h3>📊 Laporan Laba / Rugi Sederhana — <?= $bulanTahunID ?></h3>
                 </div>
                 <div class="card-body">
                     <table>
