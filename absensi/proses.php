@@ -18,7 +18,7 @@ $jamMasuk = trim($_POST["jam_masuk"] ?? "");
 $jamPulang = trim($_POST["jam_pulang"] ?? "");
 $status = trim($_POST["status"] ?? "");
 
-$statusValid = ["Hadir", "Izin", "Sakit", "Alpa"];
+$statusValid = ["Hadir", "Izin", "Sakit", "Alpha"];
 
 if ($employeeId <= 0 || $tanggal === "" ||
     !in_array($status, $statusValid, true)) {

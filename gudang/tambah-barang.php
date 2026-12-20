@@ -85,7 +85,7 @@ if (!function_exists('e')) { function e($v) { return htmlspecialchars((string)($
             <div class="card">
                 <div class="card-header">Form Data Barang Baru</div>
                 <div class="card-body">
-                    <form action="proses/simpan_barang.php" method="POST">
+                    <form action="proses/update_barang.php" method="POST">
                         <div class="form-grid">
                             <div class="form-group">
                                 <label>Kode Barang</label>

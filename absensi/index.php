@@ -28,7 +28,7 @@ $stmt = $conn->prepare(
         SUM(status = 'Hadir') AS hadir,
         SUM(status = 'Izin') AS izin,
         SUM(status = 'Sakit') AS sakit,
-        SUM(status = 'Alpa') AS alpa
+        SUM(status = 'Alpha') AS alpha
      FROM attendance
      WHERE tanggal = ?"
 );

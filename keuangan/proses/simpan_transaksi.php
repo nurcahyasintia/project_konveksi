@@ -1,42 +1,113 @@
 <?php
 session_start();
-require_once '../../config/database.php';
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../auth/role_check.php';
 
+requireRole(['Keuangan', 'Admin', 'Owner']);
+
+// Hanya terima POST
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    header("Location: ../keuangan.php?err=Akses ditolak");
+    header("Location: ../tambah_transaksi.php");
     exit;
 }
 
-$jenis    = $_POST['jenis'] ?? 'pemasukan';
-$tanggal  = $_POST['tanggal'] ?? date('Y-m-d');
-$kategori = trim($_POST['kategori'] ?? '');
-$sumber   = trim($_POST['sumber'] ?? '');
-$nominal  = (float)($_POST['nominal'] ?? 0);
-$user_id  = $_SESSION['user_id'] ?? $_SESSION['id'] ?? 1;
+$jenis     = $_POST['jenis'] ?? 'pemasukan';
+$tanggal   = trim($_POST['tanggal'] ?? '');
+$kategori  = trim($_POST['kategori'] ?? '');
+$nominal   = trim($_POST['nominal'] ?? '');
+$ket       = trim($_POST['keterangan'] ?? '');
+// Field keterangan: pemasukan pakai 'sumber', pengeluaran pakai 'tujuan'
+$sumber_tujuan = trim($_POST['sumber'] ?? $_POST['tujuan'] ?? '');
 
-if (!in_array($jenis, ['pemasukan', 'pengeluaran'])) $jenis = 'pemasukan';
-if (empty($kategori) || empty($sumber) || $nominal <= 0) {
-    header("Location: ../tambah_transaksi.php?jenis={$jenis}&err=" . urlencode("Data tidak valid. Isi kategori, sumber/tujuan, dan nominal > 0."));
+// Whitelist jenis
+if (!in_array($jenis, ['pemasukan', 'pengeluaran'], true)) {
+    header("Location: ../tambah_transaksi.php?pesan=data_tidak_valid");
+    exit;
+}
+$isIn = ($jenis === 'pemasukan');
+
+// Whitelist kategori
+$kategori_in  = ['Pembayaran Pelanggan', 'Lain-lain'];
+$kategori_out = ['Pembelian Bahan', 'Biaya Operasional', 'Pembayaran Gaji'];
+
+// Validasi
+if ($tanggal === '' || $kategori === '' || $sumber_tujuan === '' || $nominal === '') {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
+    exit;
+}
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
+    exit;
+}
+if ($tanggal > date('Y-m-d')) {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
+    exit;
+}
+if (!is_numeric($nominal) || (float)$nominal <= 0 || (float)$nominal > 999999999) {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
+    exit;
+}
+if (strlen($sumber_tujuan) < 3 || strlen($sumber_tujuan) > 100) {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
+    exit;
+}
+if (strlen($ket) > 500) {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
+    exit;
+}
+if ($isIn && !in_array($kategori, $kategori_in, true)) {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
+    exit;
+}
+if (!$isIn && !in_array($kategori, $kategori_out, true)) {
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=data_tidak_valid");
     exit;
 }
 
 try {
-    if ($jenis === 'pemasukan') {
-        $stmt = $conn->prepare("INSERT INTO income_transactions (tanggal, kategori, sumber, nominal, user_id) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssdsi", $tanggal, $kategori, $sumber, $nominal, $user_id);
+    $nominal_db = (float)$nominal;
+
+    if ($isIn) {
+        // [PENTING] income_transactions: kolom = tanggal, kategori, SUMBER, nominal, referensi, keterangan
+        // TIDAK ADA user_id!
+        $stmt = $conn->prepare(
+            "INSERT INTO income_transactions (tanggal, kategori, sumber, nominal, referensi, keterangan)
+             VALUES (?, ?, ?, ?, ?, ?)"
+        );
+        $stmt->bind_param("sssdss", $tanggal, $kategori, $sumber_tujuan, $nominal_db, $sumber_tujuan, $ket);
     } else {
-        $stmt = $conn->prepare("INSERT INTO expense_transactions (tanggal, kategori, tujuan, nominal, user_id) VALUES (?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssdsi", $tanggal, $kategori, $sumber, $nominal, $user_id);
+        // [PENTING] expense_transactions: kolom = tanggal, kategori, TUJUAN, nominal, referensi, keterangan
+        // TIDAK ADA user_id!
+        $stmt = $conn->prepare(
+            "INSERT INTO expense_transactions (tanggal, kategori, tujuan, nominal, referensi, keterangan)
+             VALUES (?, ?, ?, ?, ?, ?)"
+        );
+        $stmt->bind_param("sssdss", $tanggal, $kategori, $sumber_tujuan, $nominal_db, $sumber_tujuan, $ket);
     }
 
-    if (!$stmt->execute()) {
-        throw new Exception("Gagal menyimpan: " . $stmt->error);
-    }
+    if ($stmt->execute()) {
+        $stmt->close();
 
-    header("Location: ../keuangan.php?msg=" . urlencode(($jenis === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran') . " berhasil dicatat."));
-    exit;
-} catch (Exception $e) {
+        // Audit log (activity_logs MEMANG punya user_id — di sini baru boleh pakai)
+        $userId    = (int)($_SESSION['user_id'] ?? 0);
+        $aktivitas = $isIn ? "Mencatat pemasukan" : "Mencatat pengeluaran";
+        $referensi = $sumber_tujuan . " - Rp " . number_format($nominal_db, 0, ',', '.');
+
+        $log = $conn->prepare("INSERT INTO activity_logs (user_id, aktivitas, referensi, waktu) VALUES (?, ?, ?, NOW())");
+        if ($log) {
+            $log->bind_param("iss", $userId, $aktivitas, $referensi);
+            $log->execute();
+            $log->close();
+        }
+
+        header("Location: ../keuangan.php?pesan=berhasil_" . ($isIn ? "masuk" : "keluar"));
+        exit;
+    } else {
+        throw new Exception($stmt->error);
+    }
+} catch (Throwable $e) {
     error_log("Simpan Transaksi: " . $e->getMessage());
-    header("Location: ../tambah_transaksi.php?jenis={$jenis}&err=" . urlencode($e->getMessage()));
+    header("Location: ../tambah_transaksi.php?jenis={$jenis}&pesan=gagal");
     exit;
 }
+?>

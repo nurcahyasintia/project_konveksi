@@ -229,10 +229,6 @@ $saldoKas    = $pemasukan - $pengeluaran;
                         <li>Manajemen stok bahan baku dan barang jadi</li>
                         <li>Pencatatan keuangan dan laporan otomatis</li>
                     </ul>
-                    <p class="text-muted">
-                        <i class="fas fa-calendar-alt" style="margin-right:4px"></i>
-                        Terakhir diperbarui: <?= date("d M Y, H:i") ?> WIB
-                    </p>
                 </div>
             </div>
         </section>
